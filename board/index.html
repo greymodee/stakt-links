@@ -1,0 +1,438 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Datapoetics Founders Board</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+/* Layout: one column of boards, scanned top to bottom; the strip that needs a founder sits first. */
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --fg: #1d1f1a; --muted: #6b6f66; --line: #dcdcd4;
+  --accent: #2f5d50; --accent-fg: #ffffff; --warn: #a3581a; --warn-bg: #fbeedd; --good: #2f6b3a; --bad: #a33a2b;
+  --chip: #ecebe4; --font: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161815; --panel: #1f221e; --fg: #ebeae3; --muted: #9a9e94; --line: #343830;
+  --accent: #7fb8a4; --accent-fg: #10140f; --warn: #e2a96a; --warn-bg: #3a2c1c; --good: #8fcf9a; --bad: #e68a7c; --chip: #2a2e28; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161815; --panel: #1f221e; --fg: #ebeae3; --muted: #9a9e94; --line: #343830;
+  --accent: #7fb8a4; --accent-fg: #10140f; --warn: #e2a96a; --warn-bg: #3a2c1c; --good: #8fcf9a; --bad: #e68a7c; --chip: #2a2e28; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px }
+.wrap { max-width: 980px; margin: 0 auto }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding-block: 20px 12px; border-bottom: 1px solid var(--line) }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em }
+header .who { color: var(--muted); font-size: 13px; margin-left: auto; display: flex; gap: 10px; align-items: center }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 26px 0 10px; display: flex; align-items: baseline; gap: 10px }
+h2 .n { font-family: var(--mono); font-weight: 400 }
+button, input, textarea, select { font: inherit; color: inherit }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent) }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 6px }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+input[type=text], input[type=email], input[type=date], textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0 }
+textarea { resize: vertical; min-height: 64px }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
+.strip { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); padding: 12px 14px; display: grid; gap: 8px }
+.strip .item { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap }
+.strip .tag { color: var(--warn); font-family: var(--mono); font-size: 12px; white-space: nowrap }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 }
+.chip { border-radius: 999px; padding: 4px 11px; font-size: 13px; background: var(--chip); border: 1px solid transparent }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.group { margin-bottom: 14px }
+.group h3 { font-size: 14px; font-weight: 600; margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline }
+.group h3 .n { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: 12px }
+.task { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; padding: 9px 14px; border-bottom: 1px solid var(--line); align-items: start }
+.task:last-child { border-bottom: 0 }
+.task input[type=checkbox] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent) }
+.task .t { min-width: 0 }
+.task .title { display: block; cursor: text }
+.task.done .title { color: var(--muted); text-decoration: line-through }
+.task .meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-family: var(--mono) }
+.task .meta .late { color: var(--bad) }
+.task .meta .today { color: var(--good) }
+.task .acts { display: flex; gap: 2px; opacity: 0.75 }
+.task .edit { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-top: 8px }
+.task .edit .full { grid-column: 1 / -1 }
+.task .edit label { font-size: 12px; color: var(--muted); display: grid; gap: 3px }
+.add { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line) }
+.add select { width: auto }
+.row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: baseline }
+.row:last-child { border-bottom: 0 }
+.row .seq { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap }
+.row .body { min-width: 0 }
+.row .body .sub { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere }
+.pill { font-size: 11px; font-family: var(--mono); padding: 2px 8px; border-radius: 999px; background: var(--chip); white-space: nowrap }
+.pill.needs { background: var(--warn-bg); color: var(--warn) }
+.pill.done, .pill.ok { color: var(--good) }
+.pill.bad { color: var(--bad) }
+.fact { padding: 12px 14px; border-bottom: 1px solid var(--line); display: grid; gap: 8px }
+.fact:last-child { border-bottom: 0 }
+.fact .q { font-weight: 500 }
+.fact .ans { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+.fact .ans input { flex: 1 1 220px }
+.inbox .row { grid-template-columns: 1fr auto }
+.inbox .entry { white-space: pre-wrap; overflow-wrap: anywhere }
+.inbox .entry.clip { max-height: 7.2em; overflow: hidden; position: relative }
+.inbox .more { font-size: 12px }
+.foot { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 26px }
+.foot .panel { padding: 12px 14px }
+.foot h2 { margin-top: 0 }
+.foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px }
+.foot li { display: flex; gap: 8px; justify-content: space-between; align-items: baseline }
+.foot .mono { font-family: var(--mono); font-size: 12px; color: var(--muted) }
+.empty { color: var(--muted); padding: 14px; font-size: 14px }
+#toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; max-width: calc(100vw - 32px); z-index: 20; transition: opacity .25s }
+#toast.err { background: var(--bad); color: #fff }
+#signin { max-width: 440px; margin: 48px auto; display: grid; gap: 14px }
+#signin p { margin: 0; color: var(--muted); font-size: 14px }
+#signin .step { display: grid; gap: 8px }
+#signin ol { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted) }
+.src { font-size: 12px; color: var(--muted); margin-top: 24px; font-family: var(--mono) }
+@media (max-width: 560px) { .task .edit { grid-template-columns: 1fr } .row { grid-template-columns: 1fr auto } .row .seq { grid-column: 1 / -1 } }
+@media (prefers-reduced-motion: reduce) { #toast { transition: none } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Datapoetics Founders Board</h1>
+    <div class="who"><span id="whoami"></span><button class="quiet" id="refresh" hidden>Refresh</button><button class="quiet" id="signout" hidden>Sign out</button></div>
+  </header>
+
+  <section id="signin">
+    <p>The team store, live. Sign in with the email that owns the Datapoetics tenant.</p>
+    <div class="step" id="step-email">
+      <label for="email">Email</label>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="email">
+      <button class="primary" id="send">Send me a sign-in link</button>
+    </div>
+    <div class="step" id="step-token" hidden>
+      <p id="sent-note"></p>
+      <ol>
+        <li>Open the email and click "Sign in". It brings you back here, signed in.</li>
+        <li>If it does not, copy the link (right-click or long-press "Sign in", Copy Link) and paste it below.</li>
+      </ol>
+      <label for="token">The link from the email (or an 8-digit code, if your mail shows one)</label>
+      <input type="text" id="token" placeholder="https://.../auth/v1/verify?token=..." autocomplete="one-time-code">
+      <button class="primary" id="verify">Sign in</button>
+      <button class="quiet" id="back">Use another email</button>
+    </div>
+  </section>
+
+  <main id="board" hidden>
+    <h2>Needs a founder <span class="n" id="n-needs"></span></h2>
+    <div class="panel strip" id="needs"></div>
+
+    <h2>Tasks <span class="n" id="n-tasks"></span></h2>
+    <div class="chips" id="chips"></div>
+    <div id="tasks"></div>
+    <div class="panel">
+      <div class="add">
+        <input type="text" id="new-task" placeholder="Add a task for the business">
+        <select id="new-task-area" aria-label="Area"></select>
+        <input type="date" id="new-task-day" aria-label="Do day" style="grid-column:1">
+        <button class="primary" id="add-task">Add</button>
+      </div>
+    </div>
+
+    <h2>Jobs <span class="n" id="n-jobs"></span></h2>
+    <div class="panel" id="jobs"></div>
+
+    <h2>Inbox <span class="n" id="n-inbox"></span></h2>
+    <div class="panel inbox">
+      <div id="inbox"></div>
+      <div class="add" style="grid-template-columns:1fr auto">
+        <textarea id="new-note" placeholder="A note for the context manager to file: an idea, a decision, something to look into"></textarea>
+        <button class="primary" id="add-note">Add to Inbox</button>
+      </div>
+    </div>
+
+    <h2>Facts to confirm <span class="n" id="n-facts"></span></h2>
+    <div class="panel" id="facts"></div>
+
+    <div class="foot">
+      <div class="panel"><h2>Agents</h2><ul id="agents"></ul></div>
+      <div class="panel"><h2>Pages</h2><ul id="pages"></ul></div>
+    </div>
+    <p class="src">Source: Supabase project yoczhgpheavpzhyiuybe, tenant Datapoetics. Every write goes straight to the store as you. <span id="stamp"></span></p>
+  </main>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+(function () {
+  var URL_ = 'https://yoczhgpheavpzhyiuybe.supabase.co';
+  var PUB = 'sb_publishable_7RxmJUReaS1uPNmaZlJDzA_kpUS9Ows';
+  var TENANT = 'af4ef44a-3bac-4944-bdfe-dddf820ff7d0';
+  var mem = {};
+  var storage = { getItem: function (k) { try { return localStorage.getItem(k) } catch (e) { return mem[k] || null } },
+                  setItem: function (k, v) { try { localStorage.setItem(k, v) } catch (e) { mem[k] = v } },
+                  removeItem: function (k) { try { localStorage.removeItem(k) } catch (e) { delete mem[k] } } };
+  var sb = supabase.createClient(URL_, PUB, { auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true, storage: storage, storageKey: 'dp-founders' } });
+  var HERE = location.origin + location.pathname;   // where the sign-in link brings the founder back to
+  var $ = function (id) { return document.getElementById(id) };
+  var me = null, areas = [], areaById = {}, tasks = [], jobs = [], inbox = [], facts = [], agents = [], pages = [];
+  var filter = storage.getItem('dp-area-filter') || 'all';
+  var expanded = {};
+  var toastT;
+
+  function toast(msg, err) {
+    var t = $('toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.hidden = false; t.style.opacity = 1;
+    clearTimeout(toastT); toastT = setTimeout(function () { t.style.opacity = 0; setTimeout(function () { t.hidden = true }, 300) }, err ? 6000 : 2200);
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
+  function actor() { return 'user:dashboard:' + (me && me.email ? me.email.split('@')[0] : 'founder') }
+  function areaOf(ref) { if (!ref) return null; var id = ref.replace(/^areas\//, ''); return areaById[id] || null }
+  function when(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }
+
+  // ---- sign in
+  function showSignin() { $('signin').hidden = false; $('board').hidden = true; $('signout').hidden = true; $('refresh').hidden = true; $('whoami').textContent = '' }
+  function showBoard() { $('signin').hidden = true; $('board').hidden = false; $('signout').hidden = false; $('refresh').hidden = false; $('whoami').textContent = me.email }
+  $('send').onclick = function () {
+    var email = $('email').value.trim();
+    if (!email) { toast('Type your email first', true); return }
+    $('send').disabled = true;
+    sb.auth.signInWithOtp({ email: email, options: { shouldCreateUser: false, emailRedirectTo: HERE } }).then(function (r) {
+      $('send').disabled = false;
+      if (r.error) { toast(r.error.message, true); return }
+      storage.setItem('dp-email', email);
+      $('sent-note').textContent = 'Sent to ' + email + '. It can take a minute.';
+      $('step-email').hidden = true; $('step-token').hidden = false; $('token').focus();
+    });
+  };
+  $('back').onclick = function () { $('step-token').hidden = true; $('step-email').hidden = false };
+  $('verify').onclick = function () {
+    var raw = $('token').value.trim(), email = storage.getItem('dp-email') || $('email').value.trim(), p;
+    if (!raw) { toast('Paste the link first', true); return }
+    if (/^\d{6,10}$/.test(raw)) p = sb.auth.verifyOtp({ email: email, token: raw, type: 'email' });
+    else {
+      var m = raw.match(/[?&]token=([^&]+)/), ty = raw.match(/[?&]type=([^&]+)/);
+      if (!m) { toast('That does not look like the sign-in link. Copy the whole link from the email.', true); return }
+      var tok = decodeURIComponent(m[1]);
+      if (tok.indexOf('pkce_') === 0) { toast('This link was made for a different browser flow. Send a new link from this page and paste that one.', true); return }
+      p = sb.auth.verifyOtp({ token_hash: tok, type: ty ? decodeURIComponent(ty[1]) : 'magiclink' });
+    }
+    $('verify').disabled = true;
+    p.then(function (r) {
+      $('verify').disabled = false;
+      if (r.error) { toast(r.error.message, true); return }
+      $('token').value = '';
+      boot();
+    });
+  };
+  $('signout').onclick = function () { sb.auth.signOut().then(function () { me = null; showSignin() }) };
+  $('refresh').onclick = function () { load() };
+
+  function boot() {
+    sb.auth.getSession().then(function (r) {
+      var s = r.data && r.data.session;
+      if (location.hash && /access_token|error/.test(location.hash)) { try { history.replaceState(null, '', HERE) } catch (e) {} }
+      if (!s && /error_description=/.test(location.hash)) toast(decodeURIComponent((location.hash.match(/error_description=([^&]+)/) || [])[1] || 'Sign-in failed').replace(/\+/g, ' '), true);
+      if (!s) { showSignin(); var e = storage.getItem('dp-email'); if (e) $('email').value = e; return }
+      me = s.user; showBoard(); load();
+    });
+  }
+
+  // ---- reads
+  function load() {
+    $('stamp').textContent = 'Loading…';
+    Promise.all([
+      sb.from('areas').select('id,name,slug').is('archived_at', null).order('name'),
+      sb.from('actions').select('id,title,status,owner,assignee_user,do_date,due,area_ref,notes,job_refs,action_link,action_label,created_at').is('deleted_at', null).is('archived_at', null).order('created_at'),
+      sb.from('jobs').select('id,seq,title,status,priority,needs_human,human_ask,due,area_ref,outputs,updated_at').is('archived_at', null).order('seq', { ascending: false }).limit(60),
+      sb.from('inbox_items').select('id,entry,captured_at,source,status,type,area_ref,result,created_at').is('archived_at', null).order('created_at', { ascending: false }).limit(60),
+      sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at').is('archived_at', null).order('created_at'),
+      sb.from('agents').select('skill,enabled,last_result,consecutive_failures,updated_at').is('archived_at', null),
+      sb.from('pages').select('slug,title,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
+    ]).then(function (rs) {
+      var bad = rs.filter(function (r) { return r.error });
+      if (bad.length) { toast(bad[0].error.message, true); $('stamp').textContent = 'Load failed'; return }
+      areas = rs[0].data; areaById = {}; areas.forEach(function (a) { areaById[a.id] = a });
+      tasks = rs[1].data; jobs = rs[2].data; inbox = rs[3].data; facts = rs[4].data; agents = rs[5].data; pages = rs[6].data;
+      render(); $('stamp').textContent = 'Read ' + when(new Date().toISOString()) + '.';
+    });
+  }
+
+  // ---- render
+  function render() { renderNeeds(); renderChips(); renderTasks(); renderJobs(); renderInbox(); renderFacts(); renderFoot() }
+
+  function renderNeeds() {
+    var el = $('needs'), items = [];
+    jobs.filter(function (j) { return j.needs_human && j.status !== 'done' }).forEach(function (j) {
+      items.push('<div class="item"><span class="tag">Job ' + esc(j.seq) + '</span><span>' + esc(j.human_ask || j.title) + '</span></div>');
+    });
+    var open = facts.filter(function (f) { return f.status === 'open' });
+    if (open.length) items.push('<div class="item"><span class="tag">Facts</span><span>' + open.length + ' question' + (open.length > 1 ? 's' : '') + ' waiting for an answer, below.</span></div>');
+    var late = tasks.filter(function (t) { return t.status === 'todo' && t.due && t.due < today() });
+    if (late.length) items.push('<div class="item"><span class="tag">Overdue</span><span>' + late.length + ' task' + (late.length > 1 ? 's' : '') + ' past due.</span></div>');
+    $('n-needs').textContent = items.length || '';
+    el.innerHTML = items.length ? items.join('') : '<div class="empty" style="padding:0">Nothing waits on a founder right now.</div>';
+  }
+
+  function renderChips() {
+    var el = $('chips'), html = '<button class="chip" data-a="all" aria-pressed="' + (filter === 'all') + '">All</button>';
+    areas.forEach(function (a) { html += '<button class="chip" data-a="' + a.id + '" aria-pressed="' + (filter === a.id) + '">' + esc(a.name) + '</button>' });
+    html += '<button class="chip" data-a="done" aria-pressed="' + (filter === 'done') + '">Done</button>';
+    el.innerHTML = html;
+    el.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { filter = b.dataset.a; storage.setItem('dp-area-filter', filter); renderChips(); renderTasks() } });
+    var sel = $('new-task-area'); sel.innerHTML = areas.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>' }).join('');
+    if (filter !== 'all' && filter !== 'done' && areaById[filter]) sel.value = filter;
+  }
+
+  function taskHtml(t) {
+    var a = areaOf(t.area_ref), meta = [];
+    if (t.owner !== 'me') meta.push(esc(t.owner));
+    if (t.do_date) meta.push('<span class="' + (t.do_date === today() ? 'today' : (t.do_date < today() && t.status === 'todo' ? 'late' : '')) + '">do ' + esc(t.do_date) + '</span>');
+    if (t.due) meta.push('<span class="' + (t.due < today() && t.status === 'todo' ? 'late' : '') + '">due ' + esc(t.due) + '</span>');
+    if (t.action_link) meta.push('<a href="' + esc(t.action_link) + '" target="_blank" rel="noopener">' + esc(t.action_label || 'link') + '</a>');
+    if (t.notes) meta.push('notes');
+    var ed = expanded[t.id] ? '<div class="edit">' +
+      '<label class="full">Title<input type="text" id="t-title-' + t.id + '" value="' + esc(t.title) + '"></label>' +
+      '<label>Do day<input type="date" id="t-do-' + t.id + '" value="' + esc(t.do_date || '') + '"></label>' +
+      '<label>Due<input type="date" id="t-due-' + t.id + '" value="' + esc(t.due || '') + '"></label>' +
+      '<label class="full">Notes<textarea id="t-notes-' + t.id + '">' + esc(t.notes || '') + '</textarea></label>' +
+      '<div class="full" style="display:flex;gap:6px;flex-wrap:wrap"><button class="primary" data-save="' + t.id + '">Save</button><button data-drop="' + t.id + '">Drop task</button><button class="quiet" data-close="' + t.id + '">Close</button></div></div>' : '';
+    return '<div class="task ' + esc(t.status) + '" data-id="' + t.id + '">' +
+      '<input type="checkbox" id="tick-' + t.id + '" aria-label="Done" ' + (t.status === 'done' ? 'checked' : '') + '>' +
+      '<div class="t"><label class="title" for="tick-' + t.id + '">' + esc(t.title) + '</label><div class="meta">' + meta.join('') + '</div>' + ed + '</div>' +
+      '<div class="acts"><button class="quiet" data-edit="' + t.id + '" aria-label="Edit">' + (expanded[t.id] ? '×' : 'edit') + '</button></div></div>';
+  }
+
+  function renderTasks() {
+    var el = $('tasks'), shown = tasks.filter(function (t) {
+      if (filter === 'done') return t.status === 'done';
+      if (t.status !== 'todo' && t.status !== 'doing') return false;
+      return filter === 'all' || (t.area_ref || '').replace(/^areas\//, '') === filter;
+    });
+    $('n-tasks').textContent = tasks.filter(function (t) { return t.status === 'todo' || t.status === 'doing' }).length + ' open';
+    if (!shown.length) { el.innerHTML = '<div class="panel empty">No tasks here.</div>'; return }
+    var groups = {}, order = [];
+    shown.forEach(function (t) { var a = areaOf(t.area_ref), k = a ? a.id : 'none'; if (!groups[k]) { groups[k] = { name: a ? a.name : 'No area', items: [] }; order.push(k) } groups[k].items.push(t) });
+    el.innerHTML = order.map(function (k) { var g = groups[k]; return '<div class="panel group"><h3>' + esc(g.name) + ' <span class="n">' + g.items.length + '</span></h3>' + g.items.map(taskHtml).join('') + '</div>' }).join('');
+    el.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.onchange = function () { tick(c.id.replace('tick-', ''), c.checked) } });
+    el.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { expanded[b.dataset.edit] = !expanded[b.dataset.edit]; renderTasks() } });
+    el.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { expanded[b.dataset.close] = false; renderTasks() } });
+    el.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { saveTask(b.dataset.save) } });
+    el.querySelectorAll('[data-drop]').forEach(function (b) { b.onclick = function () { dropTask(b.dataset.drop, b) } });
+  }
+
+  function renderJobs() {
+    var el = $('jobs'); $('n-jobs').textContent = jobs.length;
+    if (!jobs.length) { el.innerHTML = '<div class="empty">No Jobs yet.</div>'; return }
+    el.innerHTML = jobs.map(function (j) {
+      var a = areaOf(j.area_ref), sub = [];
+      if (j.needs_human && j.human_ask) sub.push(j.human_ask);
+      else if (j.outputs) sub.push(j.outputs);
+      return '<div class="row"><span class="seq">#' + esc(j.seq) + (a ? ' · ' + esc(a.name) : '') + '</span><div class="body"><div>' + esc(j.title) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub[0]).slice(0, 600) + '</div>' : '') + '</div>' +
+        '<span class="pill ' + (j.needs_human ? 'needs' : esc(j.status)) + '">' + esc(j.needs_human ? 'needs you' : j.status) + '</span></div>';
+    }).join('');
+  }
+
+  function renderInbox() {
+    var el = $('inbox'); $('n-inbox').textContent = inbox.length;
+    if (!inbox.length) { el.innerHTML = '<div class="empty">Nothing in the Inbox.</div>'; return }
+    el.innerHTML = inbox.map(function (i) {
+      var long = (i.entry || '').length > 400, open = expanded['i' + i.id];
+      return '<div class="row"><div class="body"><div class="entry ' + (long && !open ? 'clip' : '') + '">' + esc(i.entry) + '</div>' +
+        (long ? '<button class="quiet more" data-more="' + i.id + '">' + (open ? 'Show less' : 'Show all') + '</button>' : '') +
+        '<div class="sub">' + esc(when(i.captured_at || i.created_at)) + ' · ' + esc(i.source || '') + (i.type ? ' · ' + esc(i.type) : '') + (i.result ? '\n' + esc(i.result).slice(0, 300) : '') + '</div></div>' +
+        '<span class="pill ' + (i.status === 'done' ? 'done' : '') + '">' + esc(i.status) + '</span></div>';
+    }).join('');
+    el.querySelectorAll('[data-more]').forEach(function (b) { b.onclick = function () { expanded['i' + b.dataset.more] = !expanded['i' + b.dataset.more]; renderInbox() } });
+  }
+
+  function renderFacts() {
+    var el = $('facts'), open = facts.filter(function (f) { return f.status === 'open' }), closed = facts.filter(function (f) { return f.status !== 'open' });
+    $('n-facts').textContent = open.length + ' open';
+    if (!facts.length) { el.innerHTML = '<div class="empty">No questions.</div>'; return }
+    el.innerHTML = open.map(function (f) {
+      var opts = Array.isArray(f.options) ? f.options : [];
+      return '<div class="fact" data-id="' + f.id + '"><div class="q">' + esc(f.question) + '</div>' + (f.area_label ? '<div class="sub" style="font-size:12px;color:var(--muted)">' + esc(f.area_label) + '</div>' : '') +
+        '<div class="ans">' + opts.map(function (o) { var v = typeof o === 'string' ? o : (o.label || o.value || ''); return '<button data-opt="' + esc(v) + '">' + esc(v) + '</button>' }).join('') +
+        '<button data-yes="1">Confirmed</button><button data-no="1">Wrong</button><input type="text" placeholder="Or the correct answer" aria-label="Correction"><button class="primary" data-corr="1">Send</button></div></div>';
+    }).join('') + (closed.length ? '<div class="fact"><div class="sub" style="font-size:13px;color:var(--muted)">' + closed.length + ' answered earlier.</div></div>' : '');
+    el.querySelectorAll('.fact[data-id]').forEach(function (box) {
+      var id = box.dataset.id, inp = box.querySelector('input');
+      box.querySelector('[data-yes]').onclick = function () { answer(id, 'confirmed', null) };
+      box.querySelector('[data-no]').onclick = function () { answer(id, 'wrong', null) };
+      box.querySelector('[data-corr]').onclick = function () { var v = inp.value.trim(); if (!v) { toast('Type the correction first', true); return } answer(id, 'corrected', v) };
+      box.querySelectorAll('[data-opt]').forEach(function (b) { b.onclick = function () { answer(id, 'corrected', b.dataset.opt) } });
+    });
+  }
+
+  function renderFoot() {
+    $('agents').innerHTML = agents.length ? agents.map(function (a) { return '<li><span>' + esc(a.skill) + '</span><span class="mono">' + (a.enabled ? '' : 'off · ') + (a.consecutive_failures ? '<span class="pill bad">' + a.consecutive_failures + ' failures</span> ' : '') + esc(when(a.updated_at)) + '</span></li>' }).join('') : '<li class="mono">No agents registered.</li>';
+    $('pages').innerHTML = pages.length ? pages.map(function (p) { return '<li><span>' + esc(p.title || p.slug) + '</span><span class="mono">' + esc(when(p.updated_at)) + '</span></li>' }).join('') : '<li class="mono">No pages.</li>';
+  }
+
+  // ---- writes
+  function done_(r, msg) { if (r.error) { toast(r.error.message, true); return false } toast(msg); return true }
+
+  function tick(id, checked) {
+    var t = tasks.filter(function (x) { return x.id === id })[0]; if (!t) return;
+    var status = checked ? 'done' : 'todo';
+    sb.from('actions').update({ status: status, status_edited_at: new Date().toISOString(), status_edited_by: actor() }).eq('id', id).select('id,status').then(function (r) {
+      if (!done_(r, checked ? 'Ticked' : 'Back to to-do')) { renderTasks(); return }
+      if (!r.data || !r.data.length) { toast('The store did not change that task (not yours to tick?)', true); load(); return }
+      t.status = r.data[0].status; renderTasks(); renderNeeds();
+    });
+  }
+
+  function saveTask(id) {
+    var t = tasks.filter(function (x) { return x.id === id })[0]; if (!t) return;
+    var title = $('t-title-' + id).value.trim(), doD = $('t-do-' + id).value || null, due = $('t-due-' + id).value || null, notes = $('t-notes-' + id).value.trim() || null;
+    if (!title) { toast('A task needs a title', true); return }
+    var patch = {}, now = new Date().toISOString();
+    if (title !== t.title) { patch.title = title; patch.title_edited_at = now; patch.text_edited_by = actor() }
+    if (notes !== (t.notes || null)) { patch.notes = notes; patch.notes_edited_at = now; patch.text_edited_by = actor() }
+    if (doD !== (t.do_date || null)) { patch.do_date = doD; patch.do_edited_at = now; patch.date_edited_by = actor() }
+    if (due !== (t.due || null)) { patch.due = due; patch.due_edited_at = now; patch.date_edited_by = actor() }
+    if (!Object.keys(patch).length) { expanded[id] = false; renderTasks(); return }
+    sb.from('actions').update(patch).eq('id', id).select('id,title,notes,do_date,due').then(function (r) {
+      if (!done_(r, 'Saved')) return;
+      if (r.data && r.data[0]) { var d = r.data[0]; t.title = d.title; t.notes = d.notes; t.do_date = d.do_date; t.due = d.due }
+      expanded[id] = false; renderTasks(); renderNeeds();
+    });
+  }
+
+  function dropTask(id, btn) {
+    if (btn.dataset.sure !== '1') { btn.dataset.sure = '1'; btn.textContent = 'Drop it, really'; return }
+    sb.from('actions').update({ status: 'dropped', status_edited_at: new Date().toISOString(), status_edited_by: actor() }).eq('id', id).select('id').then(function (r) {
+      if (!done_(r, 'Dropped')) return;
+      tasks = tasks.filter(function (x) { return x.id !== id }); expanded[id] = false; renderTasks(); renderNeeds();
+    });
+  }
+
+  $('add-task').onclick = function () {
+    var title = $('new-task').value.trim(), areaId = $('new-task-area').value, day = $('new-task-day').value || null;
+    if (!title) { toast('Type the task first', true); return }
+    var row = { tenant_id: TENANT, title: title, owner: 'me', status: 'todo', area_ref: areaId ? 'areas/' + areaId : null, assignee_user: me.id, do_date: day, claude_generated: false };
+    sb.from('actions').insert(row).select('id,title,status,owner,assignee_user,do_date,due,area_ref,notes,job_refs,action_link,action_label,created_at').then(function (r) {
+      if (!done_(r, 'Added')) return;
+      tasks.push(r.data[0]); $('new-task').value = ''; $('new-task-day').value = ''; renderTasks(); renderNeeds();
+    });
+  };
+
+  $('add-note').onclick = function () {
+    var entry = $('new-note').value.trim(); if (!entry) { toast('Write the note first', true); return }
+    var row = { tenant_id: TENANT, entry: entry, source: 'app_typed', status: 'new', captured_at: new Date().toISOString() };
+    sb.from('inbox_items').insert(row).select('id,entry,captured_at,source,status,type,area_ref,result,created_at').then(function (r) {
+      if (!done_(r, 'In the Inbox')) return;
+      inbox.unshift(r.data[0]); $('new-note').value = ''; renderInbox();
+    });
+  };
+
+  function answer(id, status, correction) {
+    sb.from('facts_to_confirm').update({ status: status, correction: correction, answered_at: new Date().toISOString() }).eq('id', id).select('id,status').then(function (r) {
+      if (!done_(r, 'Answered')) return;
+      if (!r.data || !r.data.length) { toast('The store did not accept that answer', true); return }
+      facts.forEach(function (f) { if (f.id === id) { f.status = status; f.correction = correction } }); renderFacts(); renderNeeds();
+    });
+  }
+
+  boot();
+})();
+</script>
+
+</body></html>
