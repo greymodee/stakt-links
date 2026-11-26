@@ -150,6 +150,17 @@ textarea { resize: vertical; min-height: 64px }
     <h2>Facts to confirm <span class="n" id="n-facts"></span></h2>
     <div class="panel" id="facts"></div>
 
+    <h2>Artifacts <span class="n" id="n-artifacts"></span></h2>
+    <div class="panel">
+      <div id="artifacts"></div>
+      <div class="add" style="grid-template-columns:1fr 1fr;align-items:end">
+        <input type="text" id="new-art-title" placeholder="Name, e.g. Customer setup process" aria-label="Artifact name">
+        <input type="text" id="new-art-url" placeholder="https://claude.ai/artifact/…" aria-label="Artifact link" inputmode="url">
+        <input type="text" id="new-art-desc" placeholder="One line: what it is and who it is for" aria-label="Description" style="grid-column:1">
+        <button class="primary" id="add-art" style="justify-self:start">Add artifact</button>
+      </div>
+    </div>
+
     <div class="foot">
       <div class="panel"><h2>Agents</h2><ul id="agents"></ul></div>
       <div class="panel"><h2>Pages</h2><ul id="pages"></ul></div>
@@ -244,7 +255,7 @@ textarea { resize: vertical; min-height: 64px }
       sb.from('inbox_items').select('id,entry,captured_at,source,status,type,area_ref,result,created_at').is('archived_at', null).order('created_at', { ascending: false }).limit(60),
       sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at').is('archived_at', null).order('created_at'),
       sb.from('agents').select('skill,enabled,last_result,consecutive_failures,updated_at').is('archived_at', null),
-      sb.from('pages').select('slug,title,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
+      sb.from('pages').select('slug,title,body_md,owner,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
     ]).then(function (rs) {
       var bad = rs.filter(function (r) { return r.error });
       if (bad.length) { toast(bad[0].error.message, true); $('stamp').textContent = 'Load failed'; return }
@@ -255,7 +266,26 @@ textarea { resize: vertical; min-height: 64px }
   }
 
   // ---- render
-  function render() { renderNeeds(); renderChips(); renderTasks(); renderJobs(); renderInbox(); renderFacts(); renderFoot() }
+  function render() { renderNeeds(); renderChips(); renderTasks(); renderJobs(); renderInbox(); renderFacts(); renderArtifacts(); renderFoot() }
+
+  function isArtifact(p) { return (p.slug || '').indexOf('artifact-') === 0 }
+  function artifactOf(p) {
+    var lines = (p.body_md || '').split('\n').map(function (l) { return l.trim() }).filter(Boolean);
+    var url = lines.length && /^https:\/\//.test(lines[0]) ? lines[0] : '';
+    return { url: url, desc: lines.slice(url ? 1 : 0).join(' ') };
+  }
+  function renderArtifacts() {
+    var el = $('artifacts'), list = pages.filter(isArtifact);
+    $('n-artifacts').textContent = list.length;
+    if (!list.length) { el.innerHTML = '<div class="empty">No artifacts yet. Add the first one below.</div>'; return }
+    el.innerHTML = list.map(function (p) {
+      var a = artifactOf(p);
+      return '<div class="row" style="grid-template-columns:1fr auto"><div class="body"><div>' +
+        (a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(p.title || p.slug) + '</a>' : esc(p.title || p.slug)) + '</div>' +
+        (a.desc ? '<div class="sub">' + esc(a.desc) + '</div>' : '') + '</div>' +
+        '<span class="pill">' + esc(when(p.updated_at)) + '</span></div>';
+    }).join('');
+  }
 
   function renderNeeds() {
     var el = $('needs'), items = [];
@@ -363,7 +393,8 @@ textarea { resize: vertical; min-height: 64px }
 
   function renderFoot() {
     $('agents').innerHTML = agents.length ? agents.map(function (a) { return '<li><span>' + esc(a.skill) + '</span><span class="mono">' + (a.enabled ? '' : 'off · ') + (a.consecutive_failures ? '<span class="pill bad">' + a.consecutive_failures + ' failures</span> ' : '') + esc(when(a.updated_at)) + '</span></li>' }).join('') : '<li class="mono">No agents registered.</li>';
-    $('pages').innerHTML = pages.length ? pages.map(function (p) { return '<li><span>' + esc(p.title || p.slug) + '</span><span class="mono">' + esc(when(p.updated_at)) + '</span></li>' }).join('') : '<li class="mono">No pages.</li>';
+    var plain = pages.filter(function (p) { return !isArtifact(p) });
+    $('pages').innerHTML = plain.length ? plain.map(function (p) { return '<li><span>' + esc(p.title || p.slug) + '</span><span class="mono">' + esc(when(p.updated_at)) + '</span></li>' }).join('') : '<li class="mono">No pages.</li>';
   }
 
   // ---- writes
@@ -420,6 +451,19 @@ textarea { resize: vertical; min-height: 64px }
     sb.from('inbox_items').insert(row).select('id,entry,captured_at,source,status,type,area_ref,result,created_at').then(function (r) {
       if (!done_(r, 'In the Inbox')) return;
       inbox.unshift(r.data[0]); $('new-note').value = ''; renderInbox();
+    });
+  };
+
+  $('add-art').onclick = function () {
+    var title = $('new-art-title').value.trim(), url = $('new-art-url').value.trim(), desc = $('new-art-desc').value.trim();
+    if (!title) { toast('Give the artifact a name', true); return }
+    if (!/^https:\/\/\S+$/.test(url)) { toast('The link must start with https://', true); return }
+    var slug = 'artifact-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+    if (pages.some(function (p) { return p.slug === slug })) { toast('An artifact with that name is already listed', true); return }
+    var row = { tenant_id: TENANT, slug: slug, title: title, body_md: url + '\n' + (desc || ''), owner: 'person' };
+    sb.from('pages').insert(row).select('slug,title,body_md,owner,updated_at').then(function (r) {
+      if (!done_(r, 'Artifact added')) return;
+      pages.unshift(r.data[0]); $('new-art-title').value = ''; $('new-art-url').value = ''; $('new-art-desc').value = ''; renderArtifacts();
     });
   };
 
