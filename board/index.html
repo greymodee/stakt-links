@@ -47,7 +47,12 @@ textarea { resize: vertical; min-height: 64px }
 .task:last-child { border-bottom: 0 }
 .task input[type=checkbox] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--accent) }
 .task .t { min-width: 0 }
-.task .title { display: block; cursor: text }
+.task .title { display: block; color: inherit; text-decoration: none; overflow-wrap: anywhere }
+.task .title:hover { text-decoration: underline }
+.task .notecount { font-size: 12px; padding: 0; margin-top: 2px; opacity: 0.7 }
+.task .notelines { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere }
+.task .noteadd { display: flex; gap: 6px; margin-top: 4px }
+.task .noteadd input { flex: 1; min-width: 0 }
 .task.done .title { color: var(--muted); text-decoration: line-through }
 .task .meta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-family: var(--mono) }
 .task .meta .late { color: var(--bad) }
@@ -230,7 +235,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   var NAMES = { '48fdf842-7132-4777-9d85-7c4d0f93fb87': 'Grey', 'beda5502-b0a5-46e0-9a4c-f67a1faea211': 'Carl' };
   function nameOf(uid) { if (!uid) return 'unassigned'; if (NAMES[uid]) return NAMES[uid]; if (me && uid === me.id) return 'Me'; return 'Member' }
   function whoOptions(sel) { return members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === sel ? ' selected' : '') + '>' + esc(nameOf(m.user_id)) + '</option>' }).join('') + '<option value=""' + (!sel ? ' selected' : '') + '>Unassigned</option>' }
-  var expanded = {};
+  var expanded = {}, noteOpen = {}, notesShown = {};
   var toastT;
 
   function toast(msg, err) {
@@ -409,13 +414,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   }
 
   function taskHtml(t) {
-    var a = areaOf(t.area_ref), meta = [];
-    meta.push('<span class="pill">' + esc(nameOf(t.assignee_user)) + '</span>');
-    if (t.owner !== 'me') meta.push(esc(t.owner));
-    if (t.do_date) meta.push('<span class="' + (t.do_date === today() ? 'today' : (t.do_date < today() && t.status === 'todo' ? 'late' : '')) + '">do ' + esc(t.do_date) + '</span>');
-    if (t.due) meta.push('<span class="' + (t.due < today() && t.status === 'todo' ? 'late' : '') + '">due ' + esc(t.due) + '</span>');
-    if (t.action_link) meta.push('<a href="' + esc(t.action_link) + '" target="_blank" rel="noopener">' + esc(t.action_label || 'link') + '</a>');
-    if (t.notes) meta.push('notes');
+    var lines = t.notes ? String(t.notes).split('\n').filter(function (l) { return l.trim() }) : [];
     var ed = expanded[t.id] ? '<div class="edit">' +
       '<label class="full">Title<input type="text" id="t-title-' + t.id + '" value="' + esc(t.title) + '"></label>' +
       '<label>Do day<input type="date" id="t-do-' + t.id + '" value="' + esc(t.do_date || '') + '"></label>' +
@@ -423,10 +422,23 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       '<label>For<select id="t-who-' + t.id + '">' + whoOptions(t.assignee_user) + '</select></label>' +
       '<label class="full">Notes<textarea id="t-notes-' + t.id + '">' + esc(t.notes || '') + '</textarea></label>' +
       '<div class="full" style="display:flex;gap:6px;flex-wrap:wrap"><button class="primary" data-save="' + t.id + '">Save</button><button data-drop="' + t.id + '">Drop task</button><button class="quiet" data-close="' + t.id + '">Close</button></div></div>' : '';
+    var nin = noteOpen[t.id] ? '<div class="noteadd"><input type="text" id="n-in-' + t.id + '" aria-label="Note" maxlength="500"><button class="primary" data-noteadd="' + t.id + '">Add</button></div>' : '';
+    var ncount = lines.length ? '<div><button class="quiet notecount" data-notes="' + t.id + '" aria-expanded="' + !!notesShown[t.id] + '">' + lines.length + (lines.length === 1 ? ' note' : ' notes') + '</button></div>' + (notesShown[t.id] ? '<div class="notelines">' + lines.map(esc).join('<br>') + '</div>' : '') : '';
     return '<div class="task ' + esc(t.status) + '" data-id="' + t.id + '">' +
       '<input type="checkbox" id="tick-' + t.id + '" aria-label="Done" ' + (t.status === 'done' ? 'checked' : '') + '>' +
-      '<div class="t"><label class="title" for="tick-' + t.id + '">' + esc(t.title) + '</label><div class="meta">' + meta.join('') + '</div>' + ed + '</div>' +
-      '<div class="acts"><button class="quiet" data-edit="' + t.id + '" aria-label="Edit">' + (expanded[t.id] ? '×' : 'edit') + '</button></div></div>';
+      '<div class="t"><a class="title" href="https://app.staktconsulting.com/i/actions/' + encodeURIComponent(t.id) + '" target="_blank" rel="noopener">' + esc(t.title) + '</a>' + ncount + nin + ed + '</div>' +
+      '<div class="acts"><button class="quiet" data-note="' + t.id + '" aria-label="Add a note">note</button><button class="quiet" data-edit="' + t.id + '" aria-label="Edit">' + (expanded[t.id] ? '×' : '…') + '</button></div></div>';
+  }
+
+  function addNote(id) {
+    var t = tasks.filter(function (x) { return x.id === id })[0], inp = $('n-in-' + id); if (!t || !inp) return;
+    var text = inp.value.replace(/\s+/g, ' ').trim(); if (!text) return;
+    var first = String(nameOf(me.id)).split(' ')[0], line = today() + ' ' + first + ': ' + text;
+    var notes = t.notes ? String(t.notes).replace(/\s+$/, '') + '\n' + line : line, now = new Date().toISOString();
+    sb.from('actions').update({ notes: notes, notes_edited_at: now, text_edited_by: actor() }).eq('id', id).select('id,notes').then(function (r) {
+      if (!done_(r, 'Note added')) return;
+      t.notes = r.data && r.data[0] ? r.data[0].notes : notes; noteOpen[id] = false; renderTasks();
+    });
   }
 
   function renderTasks() {
@@ -443,6 +455,10 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     el.innerHTML = order.map(function (k) { var g = groups[k]; return '<div class="panel group"><h3>' + esc(g.name) + ' <span class="n">' + g.items.length + '</span></h3>' + g.items.map(taskHtml).join('') + '</div>' }).join('');
     el.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.onchange = function () { tick(c.id.replace('tick-', ''), c.checked) } });
     el.querySelectorAll('[data-edit]').forEach(function (b) { b.onclick = function () { expanded[b.dataset.edit] = !expanded[b.dataset.edit]; renderTasks() } });
+    el.querySelectorAll('[data-note]').forEach(function (b) { b.onclick = function () { noteOpen[b.dataset.note] = !noteOpen[b.dataset.note]; renderTasks(); var i = $('n-in-' + b.dataset.note); if (i) i.focus() } });
+    el.querySelectorAll('[data-noteadd]').forEach(function (b) { b.onclick = function () { addNote(b.dataset.noteadd) } });
+    el.querySelectorAll('.noteadd input').forEach(function (i) { i.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addNote(i.id.replace('n-in-', '')) } else if (e.key === 'Escape') { noteOpen[i.id.replace('n-in-', '')] = false; renderTasks() } } });
+    el.querySelectorAll('[data-notes]').forEach(function (b) { b.onclick = function () { notesShown[b.dataset.notes] = !notesShown[b.dataset.notes]; renderTasks() } });
     el.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { expanded[b.dataset.close] = false; renderTasks() } });
     el.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { saveTask(b.dataset.save) } });
     el.querySelectorAll('[data-drop]').forEach(function (b) { b.onclick = function () { dropTask(b.dataset.drop, b) } });
