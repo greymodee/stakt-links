@@ -272,7 +272,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       sb.from('actions').select('id,title,status,owner,assignee_user,do_date,due,area_ref,notes,job_refs,action_link,action_label,created_at').is('deleted_at', null).is('archived_at', null).order('created_at'),
       sb.from('jobs').select('id,seq,title,status,priority,needs_human,human_ask,due,area_ref,outputs,updated_at').is('archived_at', null).order('seq', { ascending: false }).limit(60),
       sb.from('inbox_items').select('id,entry,captured_at,source,status,type,area_ref,result,created_at').is('archived_at', null).order('created_at', { ascending: false }).limit(60),
-      sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at').is('archived_at', null).order('created_at'),
+      sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at,assignee_user').is('archived_at', null).order('created_at'),
       sb.from('agents').select('skill,enabled,last_result,consecutive_failures,updated_at').is('archived_at', null),
       sb.from('pages').select('slug,title,body_md,owner,updated_at,html').is('archived_at', null).order('updated_at', { ascending: false }),
       sb.from('tenant_members').select('user_id,role').eq('tenant_id', TENANT)
@@ -347,7 +347,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     members.forEach(function (m) { wh += '<button class="chip" data-w="' + m.user_id + '" aria-pressed="' + (who === m.user_id) + '">' + esc(nameOf(m.user_id)) + '</button>' });
     wh += '<button class="chip" data-w="none" aria-pressed="' + (who === 'none') + '">Unassigned</button>';
     w.innerHTML = wh;
-    w.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { who = b.dataset.w; storage.setItem('dp-who-filter', who); renderChips(); renderTasks() } });
+    w.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { who = b.dataset.w; storage.setItem('dp-who-filter', who); renderChips(); renderTasks(); renderFacts() } });
     var ws = $('new-task-who'), keep = ws.value; ws.innerHTML = whoOptions(keep || me.id);
     if (who !== 'all' && who !== 'none') ws.value = who;
   }
@@ -420,10 +420,14 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   function renderFacts() {
     var el = $('facts'), open = facts.filter(function (f) { return f.status === 'open' }), closed = facts.filter(function (f) { return f.status !== 'open' });
     $('n-facts').textContent = open.length + ' open';
+    open = open.filter(function (f) { return who === 'all' || (who === 'none' ? !f.assignee_user : f.assignee_user === who) });   // the Who chips apply here too
     if (!facts.length) { el.innerHTML = '<div class="empty">No questions.</div>'; return }
+    if (!open.length && closed.length) { el.innerHTML = '<div class="empty">No open questions for this filter. ' + closed.length + ' answered earlier.</div>'; return }
     el.innerHTML = open.map(function (f) {
       var opts = Array.isArray(f.options) ? f.options : [];
-      return '<div class="fact" data-id="' + f.id + '"><div class="q">' + esc(f.question) + '</div>' + (f.area_label ? '<div class="sub" style="font-size:12px;color:var(--muted)">' + esc(f.area_label) + '</div>' : '') +
+      return '<div class="fact" data-id="' + f.id + '"><div class="q">' + esc(f.question) + '</div>' +
+        '<div class="sub" style="font-size:12px;color:var(--muted);display:flex;gap:10px;align-items:center;flex-wrap:wrap">' + (f.area_label ? '<span>' + esc(f.area_label) + '</span>' : '') +
+        '<span class="pill">' + esc(nameOf(f.assignee_user)) + '</span><label style="display:flex;gap:6px;align-items:center">For <select data-who="' + f.id + '" style="width:auto;padding:2px 6px;font-size:12px">' + whoOptions(f.assignee_user) + '</select></label></div>' +
         '<div class="ans">' + opts.map(function (o) { var v = typeof o === 'string' ? o : (o.label || o.value || ''); return '<button data-opt="' + esc(v) + '">' + esc(v) + '</button>' }).join('') +
         '<button data-yes="1">Confirmed</button><button data-no="1">Wrong</button><input type="text" placeholder="Or the correct answer" aria-label="Correction"><button class="primary" data-corr="1">Send</button></div></div>';
     }).join('') + (closed.length ? '<div class="fact"><div class="sub" style="font-size:13px;color:var(--muted)">' + closed.length + ' answered earlier.</div></div>' : '');
@@ -433,6 +437,14 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       box.querySelector('[data-no]').onclick = function () { answer(id, 'wrong', null) };
       box.querySelector('[data-corr]').onclick = function () { var v = inp.value.trim(); if (!v) { toast('Type the correction first', true); return } answer(id, 'corrected', v) };
       box.querySelectorAll('[data-opt]').forEach(function (b) { b.onclick = function () { answer(id, 'corrected', b.dataset.opt) } });
+      box.querySelector('[data-who]').onchange = function (e) { assignFact(id, e.target.value || null) };
+    });
+  }
+  function assignFact(id, uid) {
+    sb.from('facts_to_confirm').update({ assignee_user: uid }).eq('id', id).select('id,assignee_user').then(function (r) {
+      if (!done_(r, 'Handed to ' + nameOf(uid))) return;
+      if (!r.data || !r.data.length) { toast('Supabase did not change that question', true); return }
+      facts.forEach(function (f) { if (f.id === id) f.assignee_user = uid }); renderFacts();
     });
   }
 
