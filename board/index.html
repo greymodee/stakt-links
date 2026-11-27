@@ -134,6 +134,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   </section>
 
   <main id="board" hidden>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:14px;color:var(--muted)"><input type="checkbox" id="engine-close" disabled> Let my assistant close my tasks when I confirm it in chat</label>
     <h2>Needs a founder <span class="n" id="n-needs"></span></h2>
     <div class="panel strip" id="needs"></div>
 
@@ -288,6 +289,22 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   };
   $('signout').onclick = function () { sb.auth.signOut().then(function () { me = null; showSignin() }) };
   $('refresh').onclick = function () { load() };
+  // The person's own preference (050): the engine closes a task of theirs only when this is on.
+  function loadEngineClose() {
+    sb.rpc('life_my_engine_may_close', { tenant: TENANT }).then(function (r) {
+      if (r.error) { $('engine-close').disabled = true; return }
+      $('engine-close').checked = !!r.data; $('engine-close').disabled = false;
+    });
+  }
+  $('engine-close').onchange = function () {
+    var box = $('engine-close'), on = box.checked;
+    box.disabled = true;
+    sb.rpc('life_set_engine_may_close', { on_: on, tenant: TENANT }).then(function (r) {
+      box.disabled = false;
+      if (r.error) { box.checked = !on; toast(r.error.message, true); return }
+      toast(on ? 'Your assistant may close your tasks when you confirm it in chat' : 'Only you close your tasks now');
+    });
+  };
 
   function boot() {
     sb.auth.getSession().then(function (r) {
@@ -295,7 +312,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       if (location.hash && /access_token|error/.test(location.hash)) { try { history.replaceState(null, '', HERE) } catch (e) {} }
       if (!s && /error_description=/.test(location.hash)) toast(decodeURIComponent((location.hash.match(/error_description=([^&]+)/) || [])[1] || 'Sign-in failed').replace(/\+/g, ' '), true);
       if (!s) { showSignin(); var e = storage.getItem('dp-email'); if (e) $('email').value = e; return }
-      me = s.user; showBoard(); load();
+      me = s.user; showBoard(); load(); loadEngineClose();
     });
   }
 
@@ -650,5 +667,4 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   boot();
 })();
 </script>
-
 </body></html>
