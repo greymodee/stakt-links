@@ -146,7 +146,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     <h2>AI Jobs <span class="n" id="n-jobs"></span></h2>
     <div class="panel" id="jobs"></div>
 
-    <h2>Inbox <span class="n" id="n-inbox"></span></h2>
+    <h2>AI activity <span class="n" id="n-inbox"></span></h2>
     <div class="panel inbox">
       <div id="inbox"></div>
       <div class="add" style="grid-template-columns:1fr auto">
@@ -404,15 +404,29 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     }).join('');
   }
 
+  // Who wrote an Inbox item: a founder (typed, voice, ring, by hand) or one of the AIs (its digest says "written by agent:<name>").
+  var WRITERS = { 'grey-claude': "Grey's Claude", 'carl-claude': "Carl's Claude", 'team-seed': 'Seed', 'unknown': 'An AI' };
+  function writerOf(i) {
+    if (/^(app_typed|app_voice|manual|pebble|email)/.test(i.source || '')) return 'Founders';
+    var m = /by\s+(?:agent|engine|user):?([\w.-]+)/.exec(i.result || '') || /^(?:agent|engine):([\w.-]+)/.exec(i.updated_by || '');
+    var k = m ? m[1].replace(/^dashboard:/, '') : 'unknown';
+    return WRITERS[k] || k;
+  }
   function renderInbox() {
     var el = $('inbox'); $('n-inbox').textContent = inbox.length;
-    if (!inbox.length) { el.innerHTML = '<div class="empty">Nothing in the Inbox.</div>'; return }
-    el.innerHTML = inbox.map(function (i) {
-      var long = (i.entry || '').length > 400, open = expanded['i' + i.id];
-      return '<div class="row"><div class="body"><div class="entry ' + (long && !open ? 'clip' : '') + '">' + esc(i.entry) + '</div>' +
-        (long ? '<button class="quiet more" data-more="' + i.id + '">' + (open ? 'Show less' : 'Show all') + '</button>' : '') +
-        '<div class="sub">' + esc(when(i.captured_at || i.created_at)) + ' · ' + esc(i.source || '') + (i.type ? ' · ' + esc(i.type) : '') + (i.result ? '\n' + esc(i.result).slice(0, 300) : '') + '</div></div>' +
-        '<span class="pill ' + (i.status === 'done' ? 'done' : '') + '">' + esc(i.status) + '</span></div>';
+    if (!inbox.length) { el.innerHTML = '<div class="empty">Nothing yet.</div>'; return }
+    var groups = {}, order = [];
+    inbox.forEach(function (i) { var w = writerOf(i); if (!groups[w]) { groups[w] = []; order.push(w) } if (groups[w].length < 3) groups[w].push(i) });
+    order.sort(function (a, b) { return (a === 'Founders' ? 1 : 0) - (b === 'Founders' ? 1 : 0) });   // the AIs first, founders' own notes last
+    el.innerHTML = order.map(function (w) {
+      return '<div class="group"><h3>' + esc(w) + ' <span class="n">latest ' + groups[w].length + '</span></h3>' + groups[w].map(function (i) {
+        var open = expanded['i' + i.id], first = (i.entry || '').split('\n')[0], rest = (i.entry || '').split('\n').slice(1).join('\n').trim();
+        return '<div class="row"><div class="body"><div class="entry">' + esc(first) + '</div>' +
+          (open && rest ? '<div class="entry" style="margin-top:4px">' + esc(rest) + '</div>' : '') +
+          (rest ? '<button class="quiet more" data-more="' + i.id + '">' + (open ? 'Less' : 'More') + '</button>' : '') +
+          '<div class="sub">' + esc(when(i.captured_at || i.created_at)) + (i.status === 'working' ? ' · working' : '') + '</div></div>' +
+          '<span class="pill ' + (i.status === 'done' ? 'done' : '') + '">' + esc(i.status) + '</span></div>';
+      }).join('') + '</div>';
     }).join('');
     el.querySelectorAll('[data-more]').forEach(function (b) { b.onclick = function () { expanded['i' + b.dataset.more] = !expanded['i' + b.dataset.more]; renderInbox() } });
   }
