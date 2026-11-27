@@ -177,6 +177,23 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
         <button class="primary" id="add-art" style="justify-self:start">Add artifact</button>
       </div>
     </div>
+    <h2>Releases <span class="n" id="n-releases"></span></h2>
+    <p class="sub" style="margin:-6px 0 10px">A change to the app reaches a phone only through a release agreed at the founders meeting. Instances change freely.</p>
+    <div class="panel">
+      <div id="builds"></div>
+      <div id="releases"></div>
+    </div>
+
+    <h2>The company's words <span class="n" id="n-glossary"></span></h2>
+    <div class="panel">
+      <div id="glossary"></div>
+      <div class="add" style="grid-template-columns:1fr 2fr auto;align-items:end">
+        <input type="text" id="new-term" placeholder="Term" aria-label="Term">
+        <input type="text" id="new-means" placeholder="What it means, in one line" aria-label="Meaning">
+        <button class="primary" id="add-term">Add</button>
+      </div>
+    </div>
+
     <div id="viewer" hidden role="dialog" aria-label="Artifact">
       <div class="bar"><strong id="viewer-title"></strong><a id="viewer-link" href="#" target="_blank" rel="noopener" hidden>Open the link</a><button id="viewer-close">Close</button></div>
       <iframe id="viewer-frame" sandbox="" title="Artifact page"></iframe>
@@ -206,7 +223,8 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   var me = null, areas = [], areaById = {}, tasks = [], jobs = [], inbox = [], facts = [], agents = [], pages = [];
   var filter = storage.getItem('dp-area-filter') || 'all';
   var who = storage.getItem('dp-who-filter') || 'all';     // 'all' | 'none' | a member's user id
-  var members = [];                                           // tenant_members rows: user_id, role
+  var members = [];
+  var changes = [], glossary = [], builds = null;                   // system_changes, glossary, push_devices (null: unreadable)                                           // tenant_members rows: user_id, role
   // First names for the founders' auth ids. tenant_members carries no name and auth.users is not readable from the page.
   var NAMES = { '48fdf842-7132-4777-9d85-7c4d0f93fb87': 'Grey', 'beda5502-b0a5-46e0-9a4c-f67a1faea211': 'Carl' };
   function nameOf(uid) { if (!uid) return 'unassigned'; if (NAMES[uid]) return NAMES[uid]; if (me && uid === me.id) return 'Me'; return 'Member' }
@@ -292,19 +310,23 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at,assignee_user').is('archived_at', null).order('created_at'),
       sb.from('agents').select('skill,enabled,last_result,consecutive_failures,updated_at').is('archived_at', null),
       sb.from('pages').select('slug,title,body_md,owner,updated_at,html').is('archived_at', null).order('updated_at', { ascending: false }),
-      sb.from('tenant_members').select('user_id,role').eq('tenant_id', TENANT)
+      sb.from('tenant_members').select('user_id,role').eq('tenant_id', TENANT),
+      sb.from('system_changes').select('id,title,status,risk,problem,proposed_change,touches,commit,version_shipped,updated_at').is('archived_at', null).not('status', 'in', '(shipped,declined,reverted)').order('updated_at', { ascending: false }),
+      sb.from('glossary').select('id,correct,heard_as,means,kind,confirmed,updated_at').is('archived_at', null).order('correct')
     ]).then(function (rs) {
       var bad = rs.filter(function (r) { return r.error });
       if (bad.length) { toast(bad[0].error.message, true); $('stamp').textContent = 'Load failed'; return }
       areas = rs[0].data; areaById = {}; areas.forEach(function (a) { areaById[a.id] = a });
       tasks = rs[1].data; jobs = rs[2].data; inbox = rs[3].data; facts = rs[4].data; agents = rs[5].data; pages = rs[6].data; members = rs[7].data;
+      changes = rs[8].data; glossary = rs[9].data;
       members.sort(function (a, b) { return (a.user_id === me.id ? 0 : 1) - (b.user_id === me.id ? 0 : 1) });
       render(); $('stamp').textContent = 'Read ' + when(new Date().toISOString()) + '.';
+      sb.from('push_devices').select('user_id,platform,build,last_seen_at').then(function (r) { builds = r.error ? null : r.data; renderBuilds() });
     });
   }
 
   // ---- render
-  function render() { renderNeeds(); renderChips(); renderTasks(); renderJobs(); renderInbox(); renderFacts(); renderArtifacts(); renderFoot() }
+  function render() { renderNeeds(); renderChips(); renderTasks(); renderJobs(); renderInbox(); renderFacts(); renderArtifacts(); renderReleases(); renderBuilds(); renderGlossary(); renderFoot() }
 
   function isArtifact(p) { return (p.slug || '').indexOf('artifact-') === 0 }
   function artifactOf(p) {
@@ -564,6 +586,57 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     rd.onload = function () { save(String(rd.result)) };
     rd.onerror = function () { toast('Could not read that file', true) };
     rd.readAsText(file);
+  };
+
+
+  // ---- releases: system_changes as the meeting's agenda, and the build each founder runs
+  var STATUS_ORDER = ['needs_chat', 'proposed', 'approved', 'building', 'built', 'failed'];
+  function renderReleases() {
+    var el = $('releases');
+    $('n-releases').textContent = changes.length;
+    if (!changes.length) { el.innerHTML = '<div class="empty">Nothing proposed. A change lands here when a founder\'s Claude proposes it.</div>'; return }
+    var list = changes.slice().sort(function (a, b) { return STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) });
+    el.innerHTML = list.map(function (c) {
+      var risk = c.risk ? '<span class="pill' + (c.risk === 'high' ? ' bad' : '') + '">' + esc(c.risk) + ' risk</span>' : '';
+      var ref = c.version_shipped ? 'build ' + c.version_shipped : (c.commit ? 'commit ' + c.commit.slice(0, 7) : '');
+      return '<div class="row" style="grid-template-columns:1fr auto"><div class="body"><div>' + esc(c.title) +
+        ' <span class="pill">' + esc(c.status.replace('_', ' ')) + '</span> ' + risk + '</div>' +
+        (c.problem ? '<div class="sub"><strong>Problem:</strong> ' + esc(c.problem) + '</div>' : '') +
+        (c.proposed_change ? '<div class="sub"><strong>Change:</strong> ' + esc(c.proposed_change) + '</div>' : '') +
+        (c.touches ? '<div class="sub mono">touches ' + esc(c.touches) + '</div>' : '') +
+        '</div><span class="mono">' + esc(ref || when(c.updated_at)) + '</span></div>';
+    }).join('');
+  }
+  function renderBuilds() {
+    var el = $('builds'); if (!el) return;
+    el.innerHTML = '<div class="row" style="grid-template-columns:1fr;border-bottom:1px solid var(--line)"><div class="sub">' + members.map(function (m) {
+      var mine = (builds || []).filter(function (d) { return d.user_id === m.user_id && d.build }).sort(function (a, b) { return (b.last_seen_at || '').localeCompare(a.last_seen_at || '') });
+      var b = mine.length ? 'build ' + esc(mine[0].build) + ' on ' + esc(mine[0].platform) : 'build unknown';
+      return '<strong>' + esc(nameOf(m.user_id)) + '</strong> runs ' + b;
+    }).join(' · ') + (builds === null ? ' <span class="mono">(phones register in the app\'s Supabase project, not this one)</span>' : '') + '</div></div>';
+  }
+
+  // ---- glossary
+  function renderGlossary() {
+    var el = $('glossary');
+    $('n-glossary').textContent = glossary.length;
+    if (!glossary.length) { el.innerHTML = '<div class="empty">No words yet. Add the first one below.</div>'; return }
+    var list = glossary.slice().sort(function (a, b) { return (a.correct || '').localeCompare(b.correct || '', undefined, { sensitivity: 'base' }) });
+    el.innerHTML = list.map(function (g) {
+      return '<div class="row" style="grid-template-columns:minmax(120px,1fr) 3fr"><div><strong>' + esc(g.correct) + '</strong>' +
+        (g.heard_as ? '<div class="sub">heard as ' + esc(g.heard_as) + '</div>' : '') + '</div><div class="sub" style="color:var(--fg)">' + esc(g.means || '') +
+        (g.confirmed === false ? ' <span class="pill">unconfirmed</span>' : '') + '</div></div>';
+    }).join('');
+  }
+  $('add-term').onclick = function () {
+    var term = $('new-term').value.trim(), means = $('new-means').value.trim();
+    if (!term || !means) { toast('Give the term and what it means', true); return }
+    if (glossary.some(function (g) { return (g.correct || '').toLowerCase() === term.toLowerCase() })) { toast('That word is already in the list', true); return }
+    var row = { tenant_id: TENANT, correct: term, means: means, kind: 'thing', confirmed: true, source: actor(), updated_by: actor() };
+    sb.from('glossary').insert(row).select('id,correct,heard_as,means,kind,confirmed,updated_at').then(function (r) {
+      if (!done_(r, 'Added')) return;
+      glossary.push(r.data[0]); $('new-term').value = ''; $('new-means').value = ''; renderGlossary();
+    });
   };
 
   function answer(id, status, correction) {
