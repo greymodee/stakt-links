@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>Datapoetics Founders Board</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>Datapoetics Founders Board</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -125,13 +126,15 @@ textarea { resize: vertical; min-height: 64px }
 
     <h2>Tasks <span class="n" id="n-tasks"></span></h2>
     <div class="chips" id="chips"></div>
+    <div class="chips" id="who" style="margin-top:-6px"></div>
     <div id="tasks"></div>
     <div class="panel">
       <div class="add">
         <input type="text" id="new-task" placeholder="Add a task for the business">
         <select id="new-task-area" aria-label="Area"></select>
         <input type="date" id="new-task-day" aria-label="Do day" style="grid-column:1">
-        <button class="primary" id="add-task">Add</button>
+        <select id="new-task-who" aria-label="For"></select>
+        <button class="primary" id="add-task" style="grid-column:1 / -1">Add</button>
       </div>
     </div>
 
@@ -184,6 +187,12 @@ textarea { resize: vertical; min-height: 64px }
   var $ = function (id) { return document.getElementById(id) };
   var me = null, areas = [], areaById = {}, tasks = [], jobs = [], inbox = [], facts = [], agents = [], pages = [];
   var filter = storage.getItem('dp-area-filter') || 'all';
+  var who = storage.getItem('dp-who-filter') || 'all';     // 'all' | 'none' | a member's user id
+  var members = [];                                           // tenant_members rows: user_id, role
+  // First names for the founders' auth ids. tenant_members carries no name and auth.users is not readable from the page.
+  var NAMES = { '48fdf842-7132-4777-9d85-7c4d0f93fb87': 'Grey', 'beda5502-b0a5-46e0-9a4c-f67a1faea211': 'Carl' };
+  function nameOf(uid) { if (!uid) return 'unassigned'; if (NAMES[uid]) return NAMES[uid]; if (me && uid === me.id) return 'Me'; return 'Member' }
+  function whoOptions(sel) { return members.map(function (m) { return '<option value="' + m.user_id + '"' + (m.user_id === sel ? ' selected' : '') + '>' + esc(nameOf(m.user_id)) + '</option>' }).join('') + '<option value=""' + (!sel ? ' selected' : '') + '>Unassigned</option>' }
   var expanded = {};
   var toastT;
 
@@ -255,12 +264,14 @@ textarea { resize: vertical; min-height: 64px }
       sb.from('inbox_items').select('id,entry,captured_at,source,status,type,area_ref,result,created_at').is('archived_at', null).order('created_at', { ascending: false }).limit(60),
       sb.from('facts_to_confirm').select('id,question,status,area_label,options,correction,answered_at').is('archived_at', null).order('created_at'),
       sb.from('agents').select('skill,enabled,last_result,consecutive_failures,updated_at').is('archived_at', null),
-      sb.from('pages').select('slug,title,body_md,owner,updated_at').is('archived_at', null).order('updated_at', { ascending: false })
+      sb.from('pages').select('slug,title,body_md,owner,updated_at').is('archived_at', null).order('updated_at', { ascending: false }),
+      sb.from('tenant_members').select('user_id,role').eq('tenant_id', TENANT)
     ]).then(function (rs) {
       var bad = rs.filter(function (r) { return r.error });
       if (bad.length) { toast(bad[0].error.message, true); $('stamp').textContent = 'Load failed'; return }
       areas = rs[0].data; areaById = {}; areas.forEach(function (a) { areaById[a.id] = a });
-      tasks = rs[1].data; jobs = rs[2].data; inbox = rs[3].data; facts = rs[4].data; agents = rs[5].data; pages = rs[6].data;
+      tasks = rs[1].data; jobs = rs[2].data; inbox = rs[3].data; facts = rs[4].data; agents = rs[5].data; pages = rs[6].data; members = rs[7].data;
+      members.sort(function (a, b) { return (a.user_id === me.id ? 0 : 1) - (b.user_id === me.id ? 0 : 1) });
       render(); $('stamp').textContent = 'Read ' + when(new Date().toISOString()) + '.';
     });
   }
@@ -308,10 +319,18 @@ textarea { resize: vertical; min-height: 64px }
     el.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { filter = b.dataset.a; storage.setItem('dp-area-filter', filter); renderChips(); renderTasks() } });
     var sel = $('new-task-area'); sel.innerHTML = areas.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>' }).join('');
     if (filter !== 'all' && filter !== 'done' && areaById[filter]) sel.value = filter;
+    var w = $('who'), wh = '<button class="chip" data-w="all" aria-pressed="' + (who === 'all') + '">Everyone</button>';
+    members.forEach(function (m) { wh += '<button class="chip" data-w="' + m.user_id + '" aria-pressed="' + (who === m.user_id) + '">' + esc(nameOf(m.user_id)) + '</button>' });
+    wh += '<button class="chip" data-w="none" aria-pressed="' + (who === 'none') + '">Unassigned</button>';
+    w.innerHTML = wh;
+    w.querySelectorAll('.chip').forEach(function (b) { b.onclick = function () { who = b.dataset.w; storage.setItem('dp-who-filter', who); renderChips(); renderTasks() } });
+    var ws = $('new-task-who'), keep = ws.value; ws.innerHTML = whoOptions(keep || me.id);
+    if (who !== 'all' && who !== 'none') ws.value = who;
   }
 
   function taskHtml(t) {
     var a = areaOf(t.area_ref), meta = [];
+    meta.push('<span class="pill">' + esc(nameOf(t.assignee_user)) + '</span>');
     if (t.owner !== 'me') meta.push(esc(t.owner));
     if (t.do_date) meta.push('<span class="' + (t.do_date === today() ? 'today' : (t.do_date < today() && t.status === 'todo' ? 'late' : '')) + '">do ' + esc(t.do_date) + '</span>');
     if (t.due) meta.push('<span class="' + (t.due < today() && t.status === 'todo' ? 'late' : '') + '">due ' + esc(t.due) + '</span>');
@@ -321,6 +340,7 @@ textarea { resize: vertical; min-height: 64px }
       '<label class="full">Title<input type="text" id="t-title-' + t.id + '" value="' + esc(t.title) + '"></label>' +
       '<label>Do day<input type="date" id="t-do-' + t.id + '" value="' + esc(t.do_date || '') + '"></label>' +
       '<label>Due<input type="date" id="t-due-' + t.id + '" value="' + esc(t.due || '') + '"></label>' +
+      '<label>For<select id="t-who-' + t.id + '">' + whoOptions(t.assignee_user) + '</select></label>' +
       '<label class="full">Notes<textarea id="t-notes-' + t.id + '">' + esc(t.notes || '') + '</textarea></label>' +
       '<div class="full" style="display:flex;gap:6px;flex-wrap:wrap"><button class="primary" data-save="' + t.id + '">Save</button><button data-drop="' + t.id + '">Drop task</button><button class="quiet" data-close="' + t.id + '">Close</button></div></div>' : '';
     return '<div class="task ' + esc(t.status) + '" data-id="' + t.id + '">' +
@@ -331,6 +351,7 @@ textarea { resize: vertical; min-height: 64px }
 
   function renderTasks() {
     var el = $('tasks'), shown = tasks.filter(function (t) {
+      if (who === 'none' ? t.assignee_user : (who !== 'all' && t.assignee_user !== who)) return false;
       if (filter === 'done') return t.status === 'done';
       if (t.status !== 'todo' && t.status !== 'doing') return false;
       return filter === 'all' || (t.area_ref || '').replace(/^areas\//, '') === filter;
@@ -412,17 +433,18 @@ textarea { resize: vertical; min-height: 64px }
 
   function saveTask(id) {
     var t = tasks.filter(function (x) { return x.id === id })[0]; if (!t) return;
-    var title = $('t-title-' + id).value.trim(), doD = $('t-do-' + id).value || null, due = $('t-due-' + id).value || null, notes = $('t-notes-' + id).value.trim() || null;
+    var title = $('t-title-' + id).value.trim(), doD = $('t-do-' + id).value || null, due = $('t-due-' + id).value || null, notes = $('t-notes-' + id).value.trim() || null, whoV = $('t-who-' + id).value || null;
     if (!title) { toast('A task needs a title', true); return }
     var patch = {}, now = new Date().toISOString();
     if (title !== t.title) { patch.title = title; patch.title_edited_at = now; patch.text_edited_by = actor() }
     if (notes !== (t.notes || null)) { patch.notes = notes; patch.notes_edited_at = now; patch.text_edited_by = actor() }
     if (doD !== (t.do_date || null)) { patch.do_date = doD; patch.do_edited_at = now; patch.date_edited_by = actor() }
     if (due !== (t.due || null)) { patch.due = due; patch.due_edited_at = now; patch.date_edited_by = actor() }
+    if (whoV !== (t.assignee_user || null)) patch.assignee_user = whoV;
     if (!Object.keys(patch).length) { expanded[id] = false; renderTasks(); return }
-    sb.from('actions').update(patch).eq('id', id).select('id,title,notes,do_date,due').then(function (r) {
+    sb.from('actions').update(patch).eq('id', id).select('id,title,notes,do_date,due,assignee_user').then(function (r) {
       if (!done_(r, 'Saved')) return;
-      if (r.data && r.data[0]) { var d = r.data[0]; t.title = d.title; t.notes = d.notes; t.do_date = d.do_date; t.due = d.due }
+      if (r.data && r.data[0]) { var d = r.data[0]; t.title = d.title; t.notes = d.notes; t.do_date = d.do_date; t.due = d.due; t.assignee_user = d.assignee_user }
       expanded[id] = false; renderTasks(); renderNeeds();
     });
   }
@@ -436,9 +458,9 @@ textarea { resize: vertical; min-height: 64px }
   }
 
   $('add-task').onclick = function () {
-    var title = $('new-task').value.trim(), areaId = $('new-task-area').value, day = $('new-task-day').value || null;
+    var title = $('new-task').value.trim(), areaId = $('new-task-area').value, day = $('new-task-day').value || null, forId = $('new-task-who').value || null;
     if (!title) { toast('Type the task first', true); return }
-    var row = { tenant_id: TENANT, title: title, owner: 'me', status: 'todo', area_ref: areaId ? 'areas/' + areaId : null, assignee_user: me.id, do_date: day, claude_generated: false };
+    var row = { tenant_id: TENANT, title: title, owner: 'me', status: 'todo', area_ref: areaId ? 'areas/' + areaId : null, assignee_user: forId, do_date: day, claude_generated: false };
     sb.from('actions').insert(row).select('id,title,status,owner,assignee_user,do_date,due,area_ref,notes,job_refs,action_link,action_label,created_at').then(function (r) {
       if (!done_(r, 'Added')) return;
       tasks.push(r.data[0]); $('new-task').value = ''; $('new-task-day').value = ''; renderTasks(); renderNeeds();
