@@ -92,6 +92,9 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
 #toast.err { background: var(--bad); color: #fff }
 #signin { max-width: 440px; margin: 48px auto; display: grid; gap: 14px }
 #signin p { margin: 0; color: var(--muted); font-size: 14px }
+#signin .codeline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+#signin details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: grid; gap: 10px }
+#signin summary { cursor: pointer; color: var(--muted); font-size: 14px }
 #signin .step { display: grid; gap: 8px }
 #signin ol { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted) }
 .src { font-size: 12px; color: var(--muted); margin-top: 24px; font-family: var(--mono) }
@@ -114,13 +117,18 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
     </div>
     <div class="step" id="step-token" hidden>
       <p id="sent-note"></p>
-      <ol>
-        <li>Open the email and click "Sign in". It brings you back here, signed in.</li>
-        <li>If it does not, copy the link (right-click or long-press "Sign in", Copy Link) and paste it below.</li>
-      </ol>
-      <label for="token">The link from the email (or an 8-digit code, if your mail shows one)</label>
-      <input type="text" id="token" placeholder="https://.../auth/v1/verify?token=..." autocomplete="one-time-code">
-      <button class="primary" id="verify">Sign in</button>
+      <p>Open the email and click "Sign in". It brings you back here, signed in, when the email opens in this browser.</p>
+      <label for="code">Or enter the code from the email</label>
+      <div class="codeline">
+        <input type="text" id="code" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="123456" autocomplete="one-time-code" style="width:9em;letter-spacing:4px;font-family:Menlo,monospace;font-size:18px">
+        <button class="primary" id="verify-code">Sign in with code</button>
+      </div>
+      <details>
+        <summary>The email opened somewhere else and shows no code?</summary>
+        <label for="token">Copy the link (right-click or long-press "Sign in", Copy Link) and paste it here</label>
+        <input type="text" id="token" placeholder="https://.../auth/v1/verify?token=..." autocomplete="off">
+        <button class="primary" id="verify">Sign in with the link</button>
+      </details>
       <button class="quiet" id="back">Use another email</button>
     </div>
   </section>
@@ -228,10 +236,25 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       if (r.error) { toast(r.error.message, true); return }
       storage.setItem('dp-email', email);
       $('sent-note').textContent = 'Sent to ' + email + '. It can take a minute.';
-      $('step-email').hidden = true; $('step-token').hidden = false; $('token').focus();
+      $('step-email').hidden = true; $('step-token').hidden = false; $('code').focus();
     });
   };
   $('back').onclick = function () { $('step-token').hidden = true; $('step-email').hidden = false };
+  function finishVerify(btn, p) {
+    btn.disabled = true;
+    p.then(function (r) {
+      btn.disabled = false;
+      if (r.error) { toast(r.error.message, true); return }
+      $('code').value = ''; $('token').value = '';
+      boot();
+    });
+  }
+  $('verify-code').onclick = function () {
+    var code = $('code').value.replace(/\D/g, ''), email = storage.getItem('dp-email') || $('email').value.trim();
+    if (code.length !== 6) { toast('The code is six digits', true); return }
+    finishVerify($('verify-code'), sb.auth.verifyOtp({ email: email, token: code, type: 'email' }));
+  };
+  $('code').onkeydown = function (e) { if (e.key === 'Enter') $('verify-code').click() };
   $('verify').onclick = function () {
     var raw = $('token').value.trim(), email = storage.getItem('dp-email') || $('email').value.trim(), p;
     if (!raw) { toast('Paste the link first', true); return }
@@ -243,13 +266,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       if (tok.indexOf('pkce_') === 0) { toast('This link was made for a different browser flow. Send a new link from this page and paste that one.', true); return }
       p = sb.auth.verifyOtp({ token_hash: tok, type: ty ? decodeURIComponent(ty[1]) : 'magiclink' });
     }
-    $('verify').disabled = true;
-    p.then(function (r) {
-      $('verify').disabled = false;
-      if (r.error) { toast(r.error.message, true); return }
-      $('token').value = '';
-      boot();
-    });
+    finishVerify($('verify'), p);
   };
   $('signout').onclick = function () { sb.auth.signOut().then(function () { me = null; showSignin() }) };
   $('refresh').onclick = function () { load() };
