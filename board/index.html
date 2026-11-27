@@ -143,7 +143,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       </div>
     </div>
 
-    <h2>Jobs <span class="n" id="n-jobs"></span></h2>
+    <h2>AI Jobs <span class="n" id="n-jobs"></span></h2>
     <div class="panel" id="jobs"></div>
 
     <h2>Inbox <span class="n" id="n-inbox"></span></h2>
@@ -325,7 +325,7 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   function renderNeeds() {
     var el = $('needs'), items = [];
     jobs.filter(function (j) { return j.needs_human && j.status !== 'done' }).forEach(function (j) {
-      items.push('<div class="item"><span class="tag">Job ' + esc(j.seq) + '</span><span>' + esc(j.human_ask || j.title) + '</span></div>');
+      items.push('<div class="item"><span class="tag">AI Job ' + esc(j.seq) + '</span><span>' + esc(j.human_ask || j.title) + '</span></div>');
     });
     var open = facts.filter(function (f) { return f.status === 'open' });
     if (open.length) items.push('<div class="item"><span class="tag">Facts</span><span>' + open.length + ' question' + (open.length > 1 ? 's' : '') + ' waiting for an answer, below.</span></div>');
