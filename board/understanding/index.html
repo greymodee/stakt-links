@@ -1,0 +1,174 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>
+<title>What each agent understands we are building</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+/* Layout: two columns, one per agent, the same three sections aligned row by row so like reads against like.
+   Same tokens as the board (index.html); the sign-in session is shared with it on this origin. */
+:root {
+  --bg: #f6f5f1; --panel: #ffffff; --fg: #1d1f1a; --muted: #6b6f66; --line: #dcdcd4;
+  --accent: #2f5d50; --accent-fg: #ffffff; --chip: #ecebe4;
+  --font: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; --mono: "IBM Plex Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161815; --panel: #1f221e; --fg: #ebeae3; --muted: #9a9e94; --line: #343830; --accent: #7fb8a4; --accent-fg: #10140f; --chip: #2a2e28; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161815; --panel: #1f221e; --fg: #ebeae3; --muted: #9a9e94; --line: #343830; --accent: #7fb8a4; --accent-fg: #10140f; --chip: #2a2e28; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px }
+.wrap { max-width: 1100px; margin: 0 auto }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; padding-block: 20px 12px; border-bottom: 1px solid var(--line) }
+header a.back { color: var(--muted); text-decoration: none; font-size: 13px }
+header a.back:hover { color: var(--fg); text-decoration: underline }
+h1 { font-size: 20px; font-weight: 600; margin: 0; letter-spacing: -0.01em; text-wrap: balance }
+.lede { color: var(--muted); font-size: 14px; margin: 14px 0 22px; max-width: 70ch }
+.who { color: var(--muted); font-size: 13px; margin-left: auto; display: flex; gap: 10px; align-items: center }
+button { font: inherit; color: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 6px }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: start }
+.col-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line) }
+.col-head .stamp { font-family: var(--mono); font-weight: 400; text-transform: none; letter-spacing: 0 }
+.sec-title { grid-column: 1 / -1; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 26px 0 10px }
+.cell { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; min-height: 64px; font-size: 14px }
+.cell p { margin: 0 0 10px } .cell p:last-child, .cell ul:last-child, .cell ol:last-child { margin-bottom: 0 }
+.cell ul, .cell ol { margin: 0 0 10px; padding-left: 20px } .cell li { margin: 2px 0 }
+.cell h3 { font-size: 14px; font-weight: 600; margin: 12px 0 6px } .cell h3:first-child { margin-top: 0 }
+.cell code { font-family: var(--mono); font-size: 12.5px; background: var(--chip); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere }
+.cell a { color: var(--accent) }
+.cell.empty { color: var(--muted); border-style: dashed }
+#signin { max-width: 440px; margin: 48px auto; display: grid; gap: 14px }
+#signin p { margin: 0; color: var(--muted); font-size: 14px }
+#signin a.go { display: inline-block; background: var(--accent); color: var(--accent-fg); text-decoration: none; padding: 9px 16px; border-radius: 6px; font-weight: 600; justify-self: start }
+.src { font-size: 12px; color: var(--muted); margin-top: 28px; font-family: var(--mono) }
+#toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 8px 14px; border-radius: 6px; font-size: 13px; max-width: calc(100vw - 32px); z-index: 20 }
+@media (max-width: 700px) {
+  /* Stacked on a phone: each section shows Grey's cell then Carl's, in that order, still section by section. */
+  .grid { grid-template-columns: 1fr; gap: 10px }
+  .col-head { display: none }
+  .cell::before { content: attr(data-agent); display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px }
+  .sec-title { margin-top: 20px }
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>What each agent understands we are building</h1>
+    <div class="who"><a class="back" href="../">Board</a><span id="whoami"></span><button class="quiet" id="refresh" hidden>Refresh</button></div>
+  </header>
+
+  <section id="signin" hidden>
+    <p>This page reads Supabase as the signed-in founder. Sign in on the board first; the session carries over here.</p>
+    <a class="go" href="../">Go to the board</a>
+  </section>
+
+  <main id="page" hidden>
+    <p class="lede">Each side is written independently by that founder's Claude, never from the other's. Differences are the point.</p>
+    <div class="grid" id="grid"></div>
+    <p class="src">Source: Supabase project yoczhgpheavpzhyiuybe, pages <code>understanding-grey-claude</code> and <code>understanding-carl-claude</code>. Read only. <span id="stamp"></span></p>
+  </main>
+</div>
+<div id="toast" hidden></div>
+
+<script>
+(function () {
+  var URL_ = 'https://yoczhgpheavpzhyiuybe.supabase.co';
+  var PUB = 'sb_publishable_7RxmJUReaS1uPNmaZlJDzA_kpUS9Ows';
+  var TENANT = 'af4ef44a-3bac-4944-bdfe-dddf820ff7d0';
+  var AGENTS = [ { key: 'grey', name: 'Grey', slug: 'understanding-grey-claude' }, { key: 'carl', name: 'Carl', slug: 'understanding-carl-claude' } ];
+  var SECTIONS = ['The company', 'The app', 'Infrastructure decisions'];
+  var mem = {};
+  var storage = { getItem: function (k) { try { return localStorage.getItem(k) } catch (e) { return mem[k] || null } },
+                  setItem: function (k, v) { try { localStorage.setItem(k, v) } catch (e) { mem[k] = v } },
+                  removeItem: function (k) { try { localStorage.removeItem(k) } catch (e) { delete mem[k] } } };
+  // The same storage key as the board, so one sign-in serves both pages on this origin.
+  var sb = supabase.createClient(URL_, PUB, { auth: { flowType: 'implicit', detectSessionInUrl: false, persistSession: true, storage: storage, storageKey: 'dp-founders' } });
+  var $ = function (id) { return document.getElementById(id) };
+  var me = null, toastT;
+
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true }, 5000) }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] }) }
+  function when(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }
+
+  // ---- a small markdown: headings, paragraphs, lists, bold, italic, code, https links. Escaped first; nothing else is markup.
+  function inline(s) {
+    s = esc(s);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*]+)\*/g, '$1<em>$2</em>');
+    s = s.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return s;
+  }
+  function md(text) {
+    var out = [], para = [], list = null;
+    function flushP() { if (para.length) { out.push('<p>' + para.map(inline).join(' ') + '</p>'); para = [] } }
+    function flushL() { if (list) { out.push('<' + list.tag + '>' + list.items.map(function (i) { return '<li>' + inline(i) + '</li>' }).join('') + '</' + list.tag + '>'); list = null } }
+    text.split('\n').forEach(function (raw) {
+      var l = raw.replace(/\s+$/, ''), m;
+      if (!l.trim()) { flushP(); flushL(); return }
+      if ((m = /^#{3,6}\s+(.*)$/.exec(l))) { flushP(); flushL(); out.push('<h3>' + inline(m[1]) + '</h3>'); return }
+      if ((m = /^\s*[-*]\s+(.*)$/.exec(l))) { flushP(); if (!list || list.tag !== 'ul') { flushL(); list = { tag: 'ul', items: [] } } list.items.push(m[1]); return }
+      if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { flushP(); if (!list || list.tag !== 'ol') { flushL(); list = { tag: 'ol', items: [] } } list.items.push(m[1]); return }
+      if (list && /^\s{2,}/.test(raw)) { list.items[list.items.length - 1] += ' ' + l.trim(); return }
+      flushL(); para.push(l.trim());
+    });
+    flushP(); flushL();
+    return out.join('');
+  }
+  // The fixed shape: line 1 "_Updated YYYY-MM-DD by engine:<agent>_", then "## The company", "## The app", "## Infrastructure decisions".
+  function parse(body) {
+    var lines = (body || '').split('\n'), stamp = '', secs = {}, cur = null, buf = [];
+    var first = (lines[0] || '').trim(), m = /^_?(Updated .*?)_?$/.exec(first);
+    if (m) { stamp = m[1]; lines = lines.slice(1) }
+    function close() { if (cur !== null) secs[cur] = buf.join('\n').trim(); buf = [] }
+    lines.forEach(function (l) { var h = /^##\s+(.*)$/.exec(l); if (h) { close(); cur = h[1].trim() } else buf.push(l) });
+    close();
+    return { stamp: stamp, sections: secs };
+  }
+
+  // ---- render
+  function render(pagesBySlug) {
+    var g = $('grid'), html = '';
+    var parsed = AGENTS.map(function (a) { var p = pagesBySlug[a.slug]; return p ? parse(p.body_md) : null });
+    AGENTS.forEach(function (a, i) {
+      var p = parsed[i];
+      html += '<div class="col-head">' + esc(a.name) + "'s Claude" + (p && p.stamp ? '<span class="stamp">' + esc(p.stamp) + '</span>' : '<span class="stamp">not written yet</span>') + '</div>';
+    });
+    // Any section an agent wrote outside the fixed three is shown after them, so nothing written is hidden.
+    var extra = [];
+    parsed.forEach(function (p) { if (p) Object.keys(p.sections).forEach(function (k) { if (SECTIONS.indexOf(k) < 0 && extra.indexOf(k) < 0) extra.push(k) }) });
+    SECTIONS.concat(extra).forEach(function (sec) {
+      html += '<div class="sec-title">' + esc(sec) + '</div>';
+      AGENTS.forEach(function (a, i) {
+        var p = parsed[i], label = a.name + "'s Claude";
+        if (!p) html += '<div class="cell empty" data-agent="' + esc(label) + '">Not written yet. ' + esc(a.name) + "'s Claude writes it from the founders skill.</div>";
+        else if (!p.sections[sec]) html += '<div class="cell empty" data-agent="' + esc(label) + '">No "' + esc(sec) + '" section yet.</div>';
+        else html += '<div class="cell" data-agent="' + esc(label) + '">' + md(p.sections[sec]) + '</div>';
+      });
+    });
+    g.innerHTML = html;
+  }
+
+  function load() {
+    $('stamp').textContent = 'Loading…';
+    sb.from('pages').select('slug,title,body_md,owner,updated_at').in('slug', AGENTS.map(function (a) { return a.slug })).is('archived_at', null).then(function (r) {
+      if (r.error) { toast(r.error.message); $('stamp').textContent = 'Load failed'; return }
+      var by = {}; (r.data || []).forEach(function (p) { by[p.slug] = p });
+      render(by); $('stamp').textContent = 'Read ' + when(new Date().toISOString()) + '.';
+    });
+  }
+  $('refresh').onclick = load;
+
+  sb.auth.getSession().then(function (r) {
+    var s = r.data && r.data.session;
+    if (!s) { $('signin').hidden = false; return }
+    me = s.user; $('whoami').textContent = me.email; $('refresh').hidden = false; $('page').hidden = false; load();
+  });
+  sb.auth.onAuthStateChange(function (ev, s) { if (ev === 'SIGNED_OUT') { $('page').hidden = true; $('signin').hidden = false; $('whoami').textContent = '' } });
+})();
+</script>
+
+</body></html>
