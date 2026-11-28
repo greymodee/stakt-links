@@ -31,7 +31,7 @@ button { cursor: pointer; border: 1px solid var(--line); background: var(--panel
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent) }
 button.quiet { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 6px }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
-input[type=text], input[type=email], input[type=date], textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0 }
+input[type=text], input[type=email], input[type=password], input[type=date], textarea, select { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; width: 100%; min-width: 0 }
 textarea { resize: vertical; min-height: 64px }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
 .strip { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 40%, transparent); padding: 12px 14px; display: grid; gap: 8px }
@@ -97,10 +97,13 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
 #toast.err { background: var(--bad); color: #fff }
 #signin { max-width: 440px; margin: 48px auto; display: grid; gap: 14px }
 #signin p { margin: 0; color: var(--muted); font-size: 14px }
-#signin .codeline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
+#signin .codeline, #pwpanel .codeline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
 #signin details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; display: grid; gap: 10px }
 #signin summary { cursor: pointer; color: var(--muted); font-size: 14px }
-#signin .step { display: grid; gap: 8px }
+#signin .step, #pwpanel .step { display: grid; gap: 8px }
+#signin label, #pwpanel label { font-size: 13px; color: var(--muted) }
+#pwpanel { max-width: 440px; margin: 16px 0 0; padding: 14px }
+#pwpanel p { margin: 0; color: var(--muted); font-size: 14px }
 #signin ol { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted) }
 .src { font-size: 12px; color: var(--muted); margin-top: 24px; font-family: var(--mono) }
 @media (max-width: 560px) { .task .edit { grid-template-columns: 1fr } .row { grid-template-columns: 1fr auto } .row .seq { grid-column: 1 / -1 } }
@@ -110,16 +113,36 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
 <div class="wrap">
   <header>
     <h1>Datapoetics Founders Board</h1>
-    <div class="who"><a href="understanding/" style="color:var(--muted)">Understanding</a><span id="whoami"></span><button class="quiet" id="refresh" hidden>Refresh</button><button class="quiet" id="signout" hidden>Sign out</button></div>
+    <div class="who"><a href="understanding/" style="color:var(--muted)">Understanding</a><span id="whoami"></span><button class="quiet" id="refresh" hidden>Refresh</button><button class="quiet" id="setpw" hidden>Set password</button><button class="quiet" id="signout" hidden>Sign out</button></div>
   </header>
 
+  <section id="pwpanel" class="panel" hidden>
+    <form id="pwform" class="step" autocomplete="on">
+      <p>Set a password for this email: twelve characters or more. From then on you sign in with it and no email is needed.</p>
+      <label for="pw1">New password</label>
+      <input type="password" id="pw1" autocomplete="new-password" minlength="12">
+      <label for="pw2">The same password again</label>
+      <input type="password" id="pw2" autocomplete="new-password" minlength="12">
+      <div class="codeline"><button class="primary" type="submit" id="pw-save">Save password</button><button class="quiet" type="button" id="pw-cancel">Cancel</button></div>
+    </form>
+  </section>
+
   <section id="signin">
-    <p>The team Supabase, live. Sign in with the email that owns the Datapoetics tenant.</p>
-    <div class="step" id="step-email">
+    <p>The team Supabase, live. Sign in with the email that owns the Datapoetics tenant and your password.</p>
+    <form class="step" id="step-password" autocomplete="on">
       <label for="email">Email</label>
-      <input type="email" id="email" placeholder="you@example.com" autocomplete="email">
-      <button class="primary" id="send">Send me a sign-in link</button>
-    </div>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="username email">
+      <div class="step" id="pw-fields">
+        <label for="password">Password</label>
+        <input type="password" id="password" autocomplete="current-password">
+        <button class="primary" id="signin-password" type="submit">Sign in</button>
+      </div>
+      <div class="step" id="step-email" hidden>
+        <p>No password yet? A sign-in link by email gets you in once; then use Set password at the top of the board.</p>
+        <button class="primary" id="send" type="button">Send me a sign-in link</button>
+      </div>
+      <button class="quiet" id="toggle-link" type="button" style="justify-self:start">Email me a link instead</button>
+    </form>
     <div class="step" id="step-token" hidden>
       <p id="sent-note"></p>
       <p>Open the email and click "Sign in". It brings you back here, signed in, when the email opens in this browser.</p>
@@ -249,8 +272,49 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
   function when(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }
 
   // ---- sign in
-  function showSignin() { $('signin').hidden = false; $('board').hidden = true; $('signout').hidden = true; $('refresh').hidden = true; $('whoami').textContent = '' }
-  function showBoard() { $('signin').hidden = true; $('board').hidden = false; $('signout').hidden = false; $('refresh').hidden = false; $('whoami').textContent = me.email }
+  function showSignin() { $('signin').hidden = false; $('board').hidden = true; $('signout').hidden = true; $('setpw').hidden = true; $('pwpanel').hidden = true; $('refresh').hidden = true; $('whoami').textContent = '' }
+  function showBoard() { $('signin').hidden = true; $('board').hidden = false; $('signout').hidden = false; $('setpw').hidden = false; $('refresh').hidden = false; $('whoami').textContent = me.email }
+  // Password first (no email needed); the link below is the fallback for a founder without a password yet.
+  function linkMode() { return !$('step-email').hidden }
+  $('toggle-link').onclick = function () {
+    var on = !linkMode();
+    $('step-email').hidden = !on; $('pw-fields').hidden = on;
+    $('toggle-link').textContent = on ? 'Sign in with a password instead' : 'Email me a link instead';
+  };
+  $('step-password').onsubmit = function (e) {
+    e.preventDefault();
+    if (linkMode()) { $('send').click(); return }
+    var email = $('email').value.trim(), pw = $('password').value;
+    if (!email) { toast('Type your email first', true); return }
+    if (!pw) { toast('Type your password, or email yourself a link', true); return }
+    var b = $('signin-password'); b.disabled = true;
+    sb.auth.signInWithPassword({ email: email, password: pw }).then(function (r) {
+      b.disabled = false;
+      if (r.error) {
+        var m = r.error.message || 'Sign-in failed';
+        if (/invalid login/i.test(m)) m = 'That email and password do not match. Check them, or email yourself a link and set a password once you are in.';
+        toast(m, true); return;
+      }
+      storage.setItem('dp-email', email); $('password').value = '';
+      boot();
+    });
+  };
+  // Set password: how each founder moves from the link to a password. Typed twice, twelve characters or more; Supabase keeps it.
+  $('setpw').onclick = function () { $('pwpanel').hidden = !$('pwpanel').hidden; if (!$('pwpanel').hidden) $('pw1').focus() };
+  $('pw-cancel').onclick = function () { $('pw1').value = ''; $('pw2').value = ''; $('pwpanel').hidden = true };
+  $('pwform').onsubmit = function (e) {
+    e.preventDefault();
+    var a = $('pw1').value, b = $('pw2').value;
+    if (a.length < 12) { toast('Twelve characters or more', true); return }
+    if (a !== b) { toast('The two passwords differ; type the same one twice', true); return }
+    $('pw-save').disabled = true;
+    sb.auth.updateUser({ password: a }).then(function (r) {
+      $('pw-save').disabled = false;
+      if (r.error) { toast('Password not set: ' + r.error.message, true); return }
+      $('pw1').value = ''; $('pw2').value = ''; $('pwpanel').hidden = true;
+      toast('Password set. Sign in with it from now on; no email needed.');
+    });
+  };
   $('send').onclick = function () {
     var email = $('email').value.trim();
     if (!email) { toast('Type your email first', true); return }
@@ -260,10 +324,10 @@ input[type=file] { font-size: 13px; color: var(--muted); min-width: 0 }
       if (r.error) { toast(r.error.message, true); return }
       storage.setItem('dp-email', email);
       $('sent-note').textContent = 'Sent to ' + email + '. It can take a minute.';
-      $('step-email').hidden = true; $('step-token').hidden = false; $('code').focus();
+      $('step-password').hidden = true; $('step-token').hidden = false; $('code').focus();
     });
   };
-  $('back').onclick = function () { $('step-token').hidden = true; $('step-email').hidden = false };
+  $('back').onclick = function () { $('step-token').hidden = true; $('step-password').hidden = false };
   function finishVerify(btn, p) {
     btn.disabled = true;
     p.then(function (r) {
